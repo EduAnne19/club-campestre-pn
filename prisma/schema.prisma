@@ -1,0 +1,108 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  SOCIO
+}
+
+enum TipoReserva {
+  SALON
+  PALAPA
+}
+
+enum HorarioReserva {
+  OCHO_UNA
+  NUEVE_DOS
+  CUATRO_NUEVE
+  CINCO_DIEZ
+}
+
+/* ---------------------------------------
+   NUEVO ENUM
+---------------------------------------- */
+enum AreaBloqueo {
+  SALON
+  PALAPA
+}
+
+model User {
+  id           String   @id @default(uuid())
+
+  name         String
+
+  email        String?  @unique
+
+  accionNumber String   @unique
+
+  password     String
+
+  role         Role     @default(SOCIO)
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  reservas     Reserva[]
+}
+
+model Reserva {
+  id         String           @id @default(uuid())
+
+  fecha      DateTime
+
+  tipo       TipoReserva
+
+  lugar      String
+
+  horario    HorarioReserva
+
+  userId     String
+
+  user       User             @relation(fields: [userId], references: [id])
+
+  createdAt  DateTime         @default(now())
+}
+
+/* ---------------------------------------
+   NUEVO MODELO
+---------------------------------------- */
+model BloqueoFecha {
+  id          String          @id @default(uuid())
+
+  fecha       DateTime
+
+  area        AreaBloqueo
+
+  motivo      String?
+
+  activo      Boolean         @default(true)
+
+  createdAt   DateTime        @default(now())
+}
+
+model Publicacion {
+  id         String   @id @default(uuid())
+
+  titulo     String
+
+  contenido  String
+
+  createdAt  DateTime @default(now())
+}
+
+model Evento {
+  id          String   @id @default(uuid())
+
+  titulo      String
+
+  fecha       DateTime
+
+  descripcion String?
+}
