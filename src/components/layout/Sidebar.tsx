@@ -9,7 +9,7 @@ import {
   CalendarDays,
   CalendarRange,
   Users,
-  Newspaper,
+  Images,
   LogOut,
   Menu,
   ChevronLeft,
@@ -38,10 +38,10 @@ const links = [
     href: "/admin/socios",
     icon: Users,
   },
-  {
-    name: "Publicaciones",
-    href: "/admin/publicaciones",
-    icon: Newspaper,
+    {
+    name: "Galería",
+    href: "/admin/galeria",
+    icon: Images,
   },
 ];
 

@@ -30,12 +30,6 @@ export default function CalendarioAnual({
 }: CalendarioAnualProps) {
   const añoActual = new Date().getFullYear();
 
-  /*
-   * Años disponibles para consultar.
-   *
-   * Dejamos algunos años anteriores y posteriores
-   * para que el calendario no quede limitado al año actual.
-   */
   const añosDisponibles = useMemo(() => {
     const inicio = añoActual - 3;
     const fin = añoActual + 5;
@@ -46,9 +40,6 @@ export default function CalendarioAnual({
     );
   }, [añoActual]);
 
-  /*
-   * Generamos los 12 meses del año seleccionado.
-   */
   const meses = useMemo(() => {
     const inicioAño = startOfYear(
       new Date(año, 0, 1)
@@ -57,10 +48,7 @@ export default function CalendarioAnual({
     return Array.from(
       { length: 12 },
       (_, index) =>
-        addMonths(
-          inicioAño,
-          index
-        )
+        addMonths(inicioAño, index)
     );
   }, [año]);
 
@@ -72,8 +60,6 @@ export default function CalendarioAnual({
 
   return (
     <div className="space-y-6">
-      {/* ENCABEZADO */}
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">
@@ -85,8 +71,6 @@ export default function CalendarioAnual({
             sus reservas.
           </p>
         </div>
-
-        {/* SELECTOR DE AÑO */}
 
         <div className="flex items-center gap-3">
           <label
@@ -135,27 +119,6 @@ export default function CalendarioAnual({
           </select>
         </div>
       </div>
-
-      {/* LEYENDA */}
-
-      <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
-          <span>Salón</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-          <span>Palapa</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
-          <span>Bloqueado</span>
-        </div>
-      </div>
-
-      {/* 12 MESES */}
 
       <div
         className="

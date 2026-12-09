@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import Calendario from "@/components/calendario/calendario";
+import CalendarioReservaModal from "@/components/calendario/ReservaCalendarioModal";
 import ReservaModal from "@/components/reservas/ReservaModal";
 
 import type {
@@ -58,28 +59,50 @@ type ReservaParaEditar = Omit<
 };
 
 export default function AdminCalendarioPage() {
-  const [reservas, setReservas] = useState<ReservaCalendario[]>([]);
-  const [bloqueos, setBloqueos] = useState<BloqueoCalendario[]>([]);
+  const [reservas, setReservas] = useState<
+    ReservaCalendario[]
+  >([]);
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [bloqueos, setBloqueos] = useState<
+    BloqueoCalendario[]
+  >([]);
 
-  const [showReservaModal, setShowReservaModal] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<
+    string | null
+  >(null);
 
-const [reservaParaEditar, setReservaParaEditar] =
-  useState<ReservaParaEditar | null>(null);
+  const [tipoReservaNueva, setTipoReservaNueva] =
+    useState<TipoReserva>("PALAPA");
+
+  const [showReservaModal, setShowReservaModal] =
+    useState(false);
+
+  const [
+    showReservaCalendarioModal,
+    setShowReservaCalendarioModal,
+  ] = useState(false);
+
+  const [reservaParaEditar, setReservaParaEditar] =
+    useState<ReservaParaEditar | null>(null);
 
   const [loading, setLoading] = useState(true);
 
   async function cargarCalendario() {
-    const response = await fetch("/api/admin/calendario", {
-      cache: "no-store",
-    });
+    const response = await fetch(
+      "/api/admin/calendario",
+      {
+        cache: "no-store",
+      }
+    );
 
     if (!response.ok) {
-      throw new Error("No se pudo cargar el calendario.");
+      throw new Error(
+        "No se pudo cargar el calendario."
+      );
     }
 
-    const data = (await response.json()) as CalendarResponse;
+    const data =
+      (await response.json()) as CalendarResponse;
 
     const reservasCalendario: ReservaCalendario[] =
       data.reservas.map((reserva) => ({
@@ -91,9 +114,13 @@ const [reservaParaEditar, setReservaParaEditar] =
         userId: reserva.userId,
         user: reserva.user
           ? {
-              id: reserva.user.id,
+              id:
+                reserva.user.id ??
+                reserva.userId ??
+                "",
               name: reserva.user.name,
-              accionNumber: reserva.user.accionNumber,
+              accionNumber:
+                reserva.user.accionNumber,
             }
           : undefined,
       }));
@@ -120,14 +147,21 @@ const [reservaParaEditar, setReservaParaEditar] =
       try {
         const data = await cargarCalendario();
 
-        if (!activo) return;
+        if (!activo) {
+          return;
+        }
 
         setReservas(data.reservas);
         setBloqueos(data.bloqueos);
       } catch (error) {
-        if (!activo) return;
+        if (!activo) {
+          return;
+        }
 
-        console.error("Error cargando calendario:", error);
+        console.error(
+          "Error cargando calendario:",
+          error
+        );
       } finally {
         if (activo) {
           setLoading(false);
@@ -151,7 +185,10 @@ const [reservaParaEditar, setReservaParaEditar] =
       setReservas(data.reservas);
       setBloqueos(data.bloqueos);
     } catch (error) {
-      console.error("Error cargando calendario:", error);
+      console.error(
+        "Error cargando calendario:",
+        error
+      );
     } finally {
       setLoading(false);
     }
@@ -161,108 +198,140 @@ const [reservaParaEditar, setReservaParaEditar] =
     setSelectedDate(fecha);
   }
 
-  function crearReserva(fecha: string) {
+  function crearReserva(
+    fecha: string,
+    tipo: TipoReserva
+  ) {
     setSelectedDate(fecha);
-    setReservaParaEditar(null);
+    setTipoReservaNueva(tipo);
+    setShowReservaCalendarioModal(true);
+  }
+
+  function editarReserva(
+    reserva: ReservaCalendario
+  ) {
+    if (!reserva.userId) {
+      window.alert(
+        "No se puede editar esta reserva porque no tiene un socio asociado."
+      );
+      return;
+    }
+
+    const horariosValidos: HorarioReserva[] = [
+      "OCHO_UNA",
+      "NUEVE_DOS",
+      "CUATRO_NUEVE",
+      "CINCO_DIEZ",
+    ];
+
+    if (
+      !horariosValidos.includes(
+        reserva.horario as HorarioReserva
+      )
+    ) {
+      window.alert(
+        "No se puede editar esta reserva porque tiene un horario inválido."
+      );
+      return;
+    }
+
+    const reservaEditable: ReservaParaEditar = {
+      ...reserva,
+      userId: reserva.userId,
+      horario:
+        reserva.horario as HorarioReserva,
+      user: reserva.user
+        ? {
+            id:
+              reserva.user.id ??
+              reserva.userId,
+            name: reserva.user.name,
+            accionNumber:
+              reserva.user.accionNumber,
+          }
+        : undefined,
+    };
+
+    setSelectedDate(
+      reserva.fecha.toString().slice(0, 10)
+    );
+
+    setReservaParaEditar(
+      reservaEditable
+    );
+
     setShowReservaModal(true);
   }
 
-function editarReserva(reserva: ReservaCalendario) {
-  if (!reserva.userId) {
-    window.alert(
-      "No se puede editar esta reserva porque no tiene un socio asociado.",
-    );
-    return;
-  }
-
-  const horariosValidos: HorarioReserva[] = [
-    "OCHO_UNA",
-    "NUEVE_DOS",
-    "CUATRO_NUEVE",
-    "CINCO_DIEZ",
-  ];
-
-  if (!horariosValidos.includes(reserva.horario as HorarioReserva)) {
-    window.alert(
-      "No se puede editar esta reserva porque tiene un horario inválido.",
-    );
-    return;
-  }
-
-  const reservaEditable: ReservaParaEditar = {
-    ...reserva,
-    userId: reserva.userId,
-    horario: reserva.horario as HorarioReserva,
-    user: reserva.user
-      ? {
-          id: reserva.user.id ?? reserva.userId,
-          name: reserva.user.name,
-          accionNumber: reserva.user.accionNumber,
-        }
-      : undefined,
-  };
-
-  setSelectedDate(reserva.fecha.toString().slice(0, 10));
-  setReservaParaEditar(reservaEditable);
-  setShowReservaModal(true);
-}
-
-  async function eliminarReserva(reserva: ReservaCalendario) {
+  async function eliminarReserva(
+    reserva: ReservaCalendario
+  ) {
     const confirmar = window.confirm(
       `¿Deseas eliminar la reserva de ${
         reserva.user?.name ?? "este socio"
-      }?`,
+      }?`
     );
 
-    if (!confirmar) return;
+    if (!confirmar) {
+      return;
+    }
 
     try {
       const response = await fetch(
-        `/api/reservas/${reserva.id}`,
+        `/api/reservas?id=${encodeURIComponent(
+          reserva.id
+        )}`,
         {
           method: "DELETE",
-        },
+        }
       );
 
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
+      const data = await response
+        .json()
+        .catch(() => null);
 
+      if (!response.ok) {
         throw new Error(
-          data?.error || "No se pudo eliminar la reserva.",
+          data?.error ??
+            "No se pudo eliminar la reserva."
         );
       }
 
       setShowReservaModal(false);
+      setShowReservaCalendarioModal(false);
       setReservaParaEditar(null);
 
       await fetchCalendar();
     } catch (error) {
-      console.error("Error eliminando reserva:", error);
+      console.error(
+        "Error eliminando reserva:",
+        error
+      );
 
       window.alert(
         error instanceof Error
           ? error.message
-          : "No se pudo eliminar la reserva.",
+          : "No se pudo eliminar la reserva."
       );
     }
   }
 
   async function bloquearFecha(
     fecha: string,
-    tipo?: TipoReserva,
+    tipo: TipoReserva
   ) {
-    if (!tipo) return;
-
     const nombreArea =
       tipo === "SALON"
         ? "los salones"
         : "las palapas";
 
     const confirmar = window.confirm(
-      `¿Deseas bloquear ${nombreArea} para el ${fecha}?`,
+      `¿Deseas bloquear ${nombreArea} para el ${fecha}?`
     );
 
-    if (!confirmar) return;
+    if (!confirmar) {
+      return;
+    }
 
     try {
       const response = await fetch(
@@ -270,21 +339,26 @@ function editarReserva(reserva: ReservaCalendario) {
         {
           method: "POST",
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type":
+              "application/json",
           },
           body: JSON.stringify({
             fecha,
             area: tipo,
-            motivo: "Bloqueado por administración",
+            motivo:
+              "Bloqueado por administración",
           }),
-        },
+        }
       );
 
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
+        const data = await response
+          .json()
+          .catch(() => null);
 
         throw new Error(
-          data?.error || "No se pudo bloquear la fecha.",
+          data?.error ??
+            "No se pudo bloquear la fecha."
         );
       }
 
@@ -292,43 +366,50 @@ function editarReserva(reserva: ReservaCalendario) {
 
       setSelectedDate(fecha);
     } catch (error) {
-      console.error("Error bloqueando fecha:", error);
+      console.error(
+        "Error bloqueando fecha:",
+        error
+      );
 
       window.alert(
         error instanceof Error
           ? error.message
-          : "No se pudo bloquear la fecha.",
+          : "No se pudo bloquear la fecha."
       );
     }
   }
 
   async function desbloquearFecha(
-    bloqueo: BloqueoCalendario,
+    bloqueo: BloqueoCalendario
   ) {
     const fecha = bloqueo.fecha
       .toString()
       .slice(0, 10);
 
     const confirmar = window.confirm(
-      `¿Deseas desbloquear esta área para el ${fecha}?`,
+      `¿Deseas desbloquear esta área para el ${fecha}?`
     );
 
-    if (!confirmar) return;
+    if (!confirmar) {
+      return;
+    }
 
     try {
       const response = await fetch(
         `/api/admin/bloqueos?id=${bloqueo.id}`,
         {
           method: "DELETE",
-        },
+        }
       );
 
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
+        const data = await response
+          .json()
+          .catch(() => null);
 
         throw new Error(
-          data?.error ||
-            "No se pudo desbloquear la fecha.",
+          data?.error ??
+            "No se pudo desbloquear la fecha."
         );
       }
 
@@ -338,19 +419,20 @@ function editarReserva(reserva: ReservaCalendario) {
     } catch (error) {
       console.error(
         "Error desbloqueando fecha:",
-        error,
+        error
       );
 
       window.alert(
         error instanceof Error
           ? error.message
-          : "No se pudo desbloquear la fecha.",
+          : "No se pudo desbloquear la fecha."
       );
     }
   }
 
   async function handleReservaSuccess() {
     setShowReservaModal(false);
+    setShowReservaCalendarioModal(false);
     setReservaParaEditar(null);
 
     await fetchCalendar();
@@ -359,6 +441,10 @@ function editarReserva(reserva: ReservaCalendario) {
   function cerrarReservaModal() {
     setShowReservaModal(false);
     setReservaParaEditar(null);
+  }
+
+  function cerrarReservaCalendarioModal() {
+    setShowReservaCalendarioModal(false);
   }
 
   return (
@@ -384,20 +470,41 @@ function editarReserva(reserva: ReservaCalendario) {
         reservas={reservas}
         bloqueos={bloqueos}
         esAdmin={true}
-        onSeleccionarFecha={seleccionarFecha}
+        onSeleccionarFecha={
+          seleccionarFecha
+        }
         onCrearReserva={crearReserva}
         onEditarReserva={editarReserva}
         onEliminarReserva={eliminarReserva}
         onBloquear={bloquearFecha}
-        onDesbloquear={desbloquearFecha}
+        onDesbloquear={
+          desbloquearFecha
+        }
       />
 
       <ReservaModal
         isOpen={showReservaModal}
         onClose={cerrarReservaModal}
         onSuccess={handleReservaSuccess}
-        defaultDate={selectedDate ?? undefined}
+        defaultDate={
+          selectedDate ?? undefined
+        }
         reserva={reservaParaEditar}
+      />
+
+      <CalendarioReservaModal
+        key={`${selectedDate ?? ""}-${tipoReservaNueva}`}
+        isOpen={
+          showReservaCalendarioModal
+        }
+        onClose={
+          cerrarReservaCalendarioModal
+        }
+        onSuccess={handleReservaSuccess}
+        defaultDate={
+          selectedDate ?? undefined
+        }
+        tipoInicial={tipoReservaNueva}
       />
     </div>
   );

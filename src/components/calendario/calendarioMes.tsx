@@ -5,12 +5,16 @@ import { useMemo } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 
+import type { EventContentArg } from "@fullcalendar/core";
+
 import type {
   BloqueoCalendario,
   ReservaCalendario,
 } from "./calendario.types";
 
 import { crearEventosCalendario } from "./calendarioEventos";
+
+import { getFechaKey } from "@/lib/calendario/utils";
 
 type CalendarioMesProps = {
   fecha: Date;
@@ -25,98 +29,131 @@ export default function CalendarioMes({
   bloqueos = [],
   onClick,
 }: CalendarioMesProps) {
-  /*
-   * Generamos únicamente los eventos
-   * correspondientes a este mes.
-   */
+  const reservasDelMes = useMemo(() => {
+    return reservas.filter((reserva) => {
+      const fechaReserva =
+        getFechaKey(reserva.fecha);
+
+      return (
+        fechaReserva.slice(0, 7) ===
+        `${fecha.getFullYear()}-${String(
+          fecha.getMonth() + 1,
+        ).padStart(2, "0")}`
+      );
+    });
+  }, [reservas, fecha]);
+
+  const bloqueosDelMes = useMemo(() => {
+    return bloqueos.filter((bloqueo) => {
+      const fechaBloqueo =
+        getFechaKey(bloqueo.fecha);
+
+      return (
+        fechaBloqueo.slice(0, 7) ===
+        `${fecha.getFullYear()}-${String(
+          fecha.getMonth() + 1,
+        ).padStart(2, "0")}`
+      );
+    });
+  }, [bloqueos, fecha]);
 
   const eventos = useMemo(() => {
-    const año = fecha.getFullYear();
-    const mes = fecha.getMonth();
-
-    const reservasDelMes = reservas.filter(
-      (reserva) => {
-        const fechaReserva =
-          new Date(reserva.fecha);
-
-        return (
-          fechaReserva.getFullYear() === año &&
-          fechaReserva.getMonth() === mes
-        );
-      }
-    );
-
-    const bloqueosDelMes = bloqueos.filter(
-      (bloqueo) => {
-        const fechaBloqueo =
-          new Date(bloqueo.fecha);
-
-        return (
-          fechaBloqueo.getFullYear() === año &&
-          fechaBloqueo.getMonth() === mes
-        );
-      }
-    );
-
     return crearEventosCalendario(
       reservasDelMes,
-      bloqueosDelMes
+      bloqueosDelMes,
     );
-  }, [fecha, reservas, bloqueos]);
+  }, [
+    reservasDelMes,
+    bloqueosDelMes,
+  ]);
 
   const nombreMes =
     fecha.toLocaleDateString(
       "es-MX",
       {
         month: "long",
-        year: "numeric",
-      }
+      },
     );
 
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group w-full overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 text-left shadow-sm transition duration-200 hover:border-emerald-300 hover:shadow-md"
-    >
-      {/* ENCABEZADO DEL MES */}
+  const renderIndicador = (
+    arg: EventContentArg
+  ) => {
+    const tipo =
+      arg.event.extendedProps?.tipo;
 
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="truncate text-sm font-semibold capitalize text-gray-800 sm:text-base">
+    const esBloqueo =
+      Boolean(
+        arg.event.extendedProps?.bloqueo
+      );
+
+    let claseIndicador =
+      "h-1.5 w-1.5 rounded-full bg-emerald-600";
+
+    if (esBloqueo) {
+      claseIndicador =
+        "h-1.5 w-1.5 rounded-full bg-red-500";
+    } else if (
+      tipo === "SALON"
+    ) {
+      claseIndicador =
+        "h-1.5 w-1.5 rounded-full bg-blue-600";
+    } else if (
+      tipo === "PALAPA"
+    ) {
+      claseIndicador =
+        "h-1.5 w-1.5 rounded-full bg-emerald-600";
+    }
+
+    return (
+      <span
+        className={`${claseIndicador} mx-auto block`}
+        aria-label={
+          arg.event.title
+        }
+      />
+    );
+  };
+
+  return (
+    <article className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+      <div className="flex items-center justify-between border-b border-gray-200 bg-gray-50 px-4 py-3">
+        <h3 className="text-base font-bold capitalize text-gray-800">
           {nombreMes}
         </h3>
 
-        <span className="shrink-0 text-[11px] font-medium text-gray-400 transition group-hover:text-emerald-600">
+        <button
+          type="button"
+          onClick={onClick}
+          className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+        >
           Ver mes
-        </span>
+        </button>
       </div>
 
-      {/* MINI CALENDARIO */}
-
-      <div
-        className="pointer-events-none overflow-hidden rounded-lg border border-gray-100 bg-gray-50/50 px-1 py-1 [&_.fc]:text-[10px] [&_.fc-theme-standard_td]:border-gray-100 [&_.fc-theme-standard_th]:border-gray-100 [&_.fc-col-header-cell]:bg-gray-50 [&_.fc-col-header-cell-cushion]:block [&_.fc-col-header-cell-cushion]:py-1 [&_.fc-col-header-cell-cushion]:text-center [&_.fc-col-header-cell-cushion]:text-[10px] [&_.fc-col-header-cell-cushion]:font-semibold [&_.fc-col-header-cell-cushion]:uppercase [&_.fc-col-header-cell-cushion]:text-gray-400 [&_.fc-daygrid-day-frame]:min-h-0 [&_.fc-daygrid-day-frame]:aspect-square [&_.fc-daygrid-day-top]:flex [&_.fc-daygrid-day-top]:justify-end [&_.fc-daygrid-day-number]:px-1 [&_.fc-daygrid-day-number]:py-1 [&_.fc-daygrid-day-number]:text-[9px] [&_.fc-daygrid-day-number]:font-medium [&_.fc-daygrid-event]:mx-0.5 [&_.fc-daygrid-event]:overflow-hidden [&_.fc-daygrid-event]:rounded [&_.fc-daygrid-event]:text-[8px] [&_.fc-daygrid-event]:leading-tight [&_.fc-event-title]:truncate"
-        onClick={(event) => {
-          event.preventDefault();
-        }}
-      >
+      <div className="calendario-mini p-2">
         <FullCalendar
-          plugins={[dayGridPlugin]}
+          plugins={[
+            dayGridPlugin,
+          ]}
           initialView="dayGridMonth"
           initialDate={fecha}
           locale="es"
           firstDay={1}
-          height="auto"
-          fixedWeekCount={false}
+          height={190}
+          fixedWeekCount={true}
           showNonCurrentDates={false}
-          dayMaxEvents={1}
-          events={eventos}
           headerToolbar={false}
+          dayMaxEvents={false}
+          events={eventos}
           eventDisplay="block"
+          eventContent={
+            renderIndicador
+          }
           dayHeaderFormat={{
             weekday: "narrow",
           }}
         />
       </div>
-    </button>
+    </article>
   );
 }

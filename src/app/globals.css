@@ -24,3 +24,88 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Calendario mensual */
+
+.calendario-mensual .fc-daygrid-event {
+  width: fit-content;
+  max-width: calc(100% - 6px);
+  display: inline-flex;
+  margin-right: 3px;
+}
+
+.calendario-mensual .fc-daygrid-event-harness {
+  width: fit-content;
+}
+
+.calendario-mensual .fc-event {
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.calendario-mensual .fc-event-main {
+  width: fit-content;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.calendario-mensual .fc-daygrid-day-events {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.calendario-mensual .fc-daygrid-event {
+  margin-top: 1px;
+  margin-bottom: 1px;
+}
+
+/* Mini calendarios */
+
+.calendario-mini .fc {
+  height: 190px !important;
+}
+
+.calendario-mini .fc-scrollgrid {
+  height: 100%;
+}
+
+.calendario-mini .fc-daygrid-body,
+.calendario-mini .fc-daygrid-body table {
+  width: 100% !important;
+}
+
+.calendario-mini .fc-daygrid-day {
+  height: auto;
+}
+
+.calendario-mini .fc-daygrid-day-frame {
+  min-height: 24px;
+  padding: 2px;
+}
+
+.calendario-mini .fc-daygrid-day-number {
+  padding: 2px 4px;
+  font-size: 11px;
+}
+
+.calendario-mini .fc-col-header-cell-cushion {
+  padding: 2px;
+  font-size: 10px;
+}
+
+.calendario-mini .fc-daygrid-event-harness {
+  min-height: 4px;
+}
+
+.calendario-mini .fc-daygrid-event {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+}
+
+.calendario-mini .fc-event-main {
+  padding: 1px;
+}

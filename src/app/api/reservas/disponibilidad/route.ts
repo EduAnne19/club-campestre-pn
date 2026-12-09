@@ -226,54 +226,38 @@ export async function POST(req: Request) {
        para ese día.
     ================================================== */
 
-    if (tipo === "SALON") {
-      const reservas =
-        await prisma.reserva.findMany({
-          where: {
-            fecha: {
-              gte: inicioDia,
+  if (tipo === "SALON") {
+  const reservas = await prisma.reserva.findMany({
+    where: {
+      fecha: {
+        gte: inicioDia,
+        lte: finDia,
+      },
+      tipo: "SALON",
+    },
+    orderBy: {
+      fecha: "asc",
+    },
+  });
 
-              lte: finDia,
-            },
+  // Contar los salones ocupados, sin importar el horario.
+  const lugaresOcupados = new Set(
+    reservas.map((reserva) => reserva.lugar),
+  );
 
-            tipo: "SALON",
+  const ocupados = lugaresOcupados.size;
+  const limite = 2;
+  const restantes = Math.max(0, limite - ocupados);
 
-            ...(horario && {
-              horario,
-            }),
-          },
-
-          orderBy: {
-            fecha: "asc",
-          },
-        });
-
-      const ocupados =
-        reservas.length;
-
-      const limite = 1;
-
-      const restantes =
-        Math.max(
-          0,
-          limite - ocupados,
-        );
-
-      return NextResponse.json({
-        disponible:
-          restantes > 0,
-
-        bloqueado: false,
-
-        reservas,
-
-        ocupados,
-
-        restantes,
-
-        limite,
-      });
-    }
+  return NextResponse.json({
+    disponible: restantes > 0,
+    bloqueado: false,
+    reservas,
+    ocupados,
+    restantes,
+    limite,
+  });
+}
 
     /* -----------------------------------
        sin tipo

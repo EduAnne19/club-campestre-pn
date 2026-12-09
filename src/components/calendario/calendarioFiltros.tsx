@@ -2,13 +2,17 @@
 
 import type { ChangeEvent } from "react";
 
-import type { TipoReserva } from "./calendario.types";
+export type FiltroCalendario =
+  | "TODOS"
+  | "SALON_PRESIDENTE"
+  | "SALON_PIÑATA"
+  | "PALAPA";
 
 type CalendarioFiltrosProps = {
-  tipo: TipoReserva | "TODOS";
+  tipo: FiltroCalendario;
   socio: string;
   onTipoChange: (
-    tipo: TipoReserva | "TODOS"
+    tipo: FiltroCalendario
   ) => void;
   onSocioChange: (
     socio: string
@@ -25,7 +29,7 @@ export default function CalendarioFiltros({
     event: ChangeEvent<HTMLSelectElement>
   ) => {
     onTipoChange(
-      event.target.value as TipoReserva | "TODOS"
+      event.target.value as FiltroCalendario
     );
   };
 
@@ -42,8 +46,6 @@ export default function CalendarioFiltros({
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-        {/* BUSCAR SOCIO */}
-
         <div className="min-w-0 flex-1">
           <label
             htmlFor="calendario-socio"
@@ -62,14 +64,12 @@ export default function CalendarioFiltros({
           />
         </div>
 
-        {/* TIPO */}
-
         <div className="w-full lg:w-48">
           <label
             htmlFor="calendario-tipo"
             className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-500"
           >
-            Tipo de reserva
+            Lugar
           </label>
 
           <select
@@ -82,17 +82,19 @@ export default function CalendarioFiltros({
               Todos
             </option>
 
-            <option value="SALON">
-              Salones
+            <option value="SALON_PRESIDENTE">
+              Presidente
+            </option>
+
+            <option value="SALON_PIÑATA">
+              Piñata
             </option>
 
             <option value="PALAPA">
-              Palapas
+              Palapa
             </option>
           </select>
         </div>
-
-        {/* LIMPIAR */}
 
         {hayFiltros && (
           <button
@@ -107,8 +109,6 @@ export default function CalendarioFiltros({
           </button>
         )}
       </div>
-
-      {/* EXPLICACIÓN */}
 
       <div className="mt-3 border-t border-gray-100 pt-3">
         <p className="text-xs text-gray-400">

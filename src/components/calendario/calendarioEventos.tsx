@@ -16,22 +16,16 @@ import {
  */
 export function crearEventosCalendario(
   reservas: ReservaCalendario[],
-  bloqueos: BloqueoCalendario[] = []
+  bloqueos: BloqueoCalendario[] = [],
 ): EventoCalendario[] {
   const eventosReservas: EventoCalendario[] =
     reservas.map((reserva) => {
-      const fecha = getFechaKey(
-        reserva.fecha
-      );
+      const fecha = getFechaKey(reserva.fecha);
 
-      const esPalapa =
-        reserva.tipo === "PALAPA";
+      const esPalapa = reserva.tipo === "PALAPA";
 
       const ocupados = esPalapa
-        ? getOcupacionPalapa(
-            fecha,
-            reservas
-          )
+        ? getOcupacionPalapa(fecha, reservas)
         : undefined;
 
       let backgroundColor = "#2563eb";
@@ -56,16 +50,10 @@ export function crearEventosCalendario(
       const accionNumber =
         reserva.user?.accionNumber;
 
-      const socioTexto = accionNumber
-        ? `${nombreSocio} · Acción ${accionNumber}`
-        : nombreSocio;
-
       return {
         id: `reserva-${reserva.id}`,
 
-        title: `${formatLugar(
-          reserva.lugar
-        )} · ${socioTexto}`,
+        title: formatLugar(reserva.lugar),
 
         start: fecha,
 
@@ -81,9 +69,10 @@ export function crearEventosCalendario(
           reserva,
           tipo: reserva.tipo,
           ocupados,
-          limite: esPalapa
-            ? 5
-            : undefined,
+          limite: esPalapa ? 5 : undefined,
+          nombreSocio,
+          accionNumber,
+          horario: reserva.horario,
         },
       };
     });
@@ -92,11 +81,11 @@ export function crearEventosCalendario(
     bloqueos
       .filter(
         (bloqueo) =>
-          bloqueo.activo !== false
+          bloqueo.activo !== false,
       )
       .map((bloqueo) => {
         const fecha = getFechaKey(
-          bloqueo.fecha
+          bloqueo.fecha,
         );
 
         const nombreArea =

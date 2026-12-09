@@ -6,16 +6,34 @@ import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth";
 
-/* -----------------------------------
-   validar admin
------------------------------------ */
+async function obtenerAdmin() {
+  const session =
+    await getServerSession(authOptions);
 
-const isAdmin = (role?: string) => {
-  return (
-    role === "ADMIN" ||
-    role === "SUPERADMIN"
-  );
-};
+  const email =
+    session?.user?.email;
+
+  if (!email) {
+    return null;
+  }
+
+  const user =
+    await prisma.user.findUnique({
+      where: {
+        email,
+      },
+      select: {
+        id: true,
+        role: true,
+      },
+    });
+
+  if (!user || user.role !== "ADMIN") {
+    return null;
+  }
+
+  return user;
+}
 
 /* -----------------------------------
    CREAR BLOQUEO
@@ -23,13 +41,10 @@ const isAdmin = (role?: string) => {
 
 export async function POST(req: Request) {
   try {
-    const session =
-      await getServerSession(authOptions);
+    const admin =
+      await obtenerAdmin();
 
-    if (
-      !session ||
-      !isAdmin(session.user.role)
-    ) {
+    if (!admin) {
       return NextResponse.json(
         {
           error: "No autorizado",
@@ -59,12 +74,68 @@ export async function POST(req: Request) {
       );
     }
 
+    if (
+      area !== "SALON" &&
+      area !== "PALAPA"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "El área seleccionada no es válida.",
+        },
+        {
+          status: 400,
+        }
+      );
+    }
+
+    const fechaBloqueo =
+      new Date(`${fecha}T00:00:00`);
+
+    if (
+      Number.isNaN(
+        fechaBloqueo.getTime()
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "La fecha seleccionada no es válida.",
+        },
+        {
+          status: 400,
+        }
+      );
+    }
+
+    const bloqueoExistente =
+      await prisma.bloqueoFecha.findFirst({
+        where: {
+          fecha: fechaBloqueo,
+          area,
+        },
+      });
+
+    if (bloqueoExistente) {
+      return NextResponse.json(
+        {
+          error:
+            "Esta área ya está bloqueada para esa fecha.",
+        },
+        {
+          status: 409,
+        }
+      );
+    }
+
     const bloqueo =
       await prisma.bloqueoFecha.create({
         data: {
-          fecha: new Date(fecha),
+          fecha: fechaBloqueo,
           area,
-          motivo,
+          motivo:
+            motivo ??
+            "Bloqueado por administración",
         },
       });
 
@@ -72,7 +143,10 @@ export async function POST(req: Request) {
       bloqueo
     );
   } catch (error) {
-    console.error(error);
+    console.error(
+      "Error al crear bloqueo:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -103,7 +177,10 @@ export async function GET() {
       bloqueos
     );
   } catch (error) {
-    console.error(error);
+    console.error(
+      "Error al obtener bloqueos:",
+      error
+    );
 
     return NextResponse.json(
       {
@@ -125,13 +202,10 @@ export async function DELETE(
   req: Request
 ) {
   try {
-    const session =
-      await getServerSession(authOptions);
+    const admin =
+      await obtenerAdmin();
 
-    if (
-      !session ||
-      !isAdmin(session.user.role)
-    ) {
+    if (!admin) {
       return NextResponse.json(
         {
           error: "No autorizado",
@@ -160,6 +234,25 @@ export async function DELETE(
       );
     }
 
+    const bloqueo =
+      await prisma.bloqueoFecha.findUnique({
+        where: {
+          id,
+        },
+      });
+
+    if (!bloqueo) {
+      return NextResponse.json(
+        {
+          error:
+            "El bloqueo no existe.",
+        },
+        {
+          status: 404,
+        }
+      );
+    }
+
     await prisma.bloqueoFecha.delete({
       where: {
         id,
@@ -170,7 +263,10 @@ export async function DELETE(
       ok: true,
     });
   } catch (error) {
-    console.error(error);
+    console.error(
+      "Error al eliminar bloqueo:",
+      error
+    );
 
     return NextResponse.json(
       {
