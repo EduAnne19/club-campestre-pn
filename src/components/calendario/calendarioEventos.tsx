@@ -1,3 +1,4 @@
+
 import type {
   BloqueoCalendario,
   EventoCalendario,
@@ -5,122 +6,187 @@ import type {
 } from "./calendario.types";
 
 import {
-  formatLugar,
   getFechaKey,
   getOcupacionPalapa,
 } from "@/lib/calendario/utils";
 
-/**
- * Convierte las reservas y bloqueos del sistema
- * en eventos compatibles con FullCalendar.
- */
+function reservaFinalizada(reserva: ReservaCalendario): boolean {
+  const fecha = getFechaKey(reserva.fecha);
+  const [año, mes, dia] = fecha.split("-").map(Number);
+
+  let horaFin = 0;
+  let diaFin = 0;
+
+  switch (reserva.horario) {
+    case "OCHO_UNA":
+      horaFin = 1;
+      diaFin = 1;
+      break;
+    case "NUEVE_DOS":
+      horaFin = 2;
+      diaFin = 1;
+      break;
+    case "CUATRO_NUEVE":
+      horaFin = 21;
+      break;
+    case "CINCO_DIEZ":
+      horaFin = 22;
+      break;
+    default:
+      return false;
+  }
+
+  const fechaFin = new Date(
+    año,
+    mes - 1,
+    dia + diaFin,
+    horaFin,
+    0,
+    0
+  );
+
+  return new Date() >= fechaFin;
+}
+
 export function crearEventosCalendario(
   reservas: ReservaCalendario[],
   bloqueos: BloqueoCalendario[] = [],
+  esAdmin = true,
 ): EventoCalendario[] {
-  const eventosReservas: EventoCalendario[] =
-    reservas.map((reserva) => {
-      const fecha = getFechaKey(reserva.fecha);
+  const reservasPalapa = reservas.filter(
+    (reserva) => reserva.lugar === "PALAPA"
+  );
 
-      const esPalapa = reserva.tipo === "PALAPA";
+  const reservasSalones = reservas.filter(
+    (reserva) =>
+      reserva.lugar === "SALON_PRESIDENTE" ||
+      reserva.lugar === "SALON_PIÑATA"
+  );
 
-      const ocupados = esPalapa
-        ? getOcupacionPalapa(fecha, reservas)
-        : undefined;
+  const gruposPalapa = new Map<string, ReservaCalendario[]>();
+  const gruposSalones = new Map<string, ReservaCalendario[]>();
 
-      let backgroundColor = "#2563eb";
-      let borderColor = "#1d4ed8";
+  reservasPalapa.forEach((reserva) => {
+    const fecha = getFechaKey(reserva.fecha);
+    const grupo = gruposPalapa.get(fecha) ?? [];
+    grupo.push(reserva);
+    gruposPalapa.set(fecha, grupo);
+  });
 
-      if (esPalapa) {
-        backgroundColor = "#10b981";
-        borderColor = "#059669";
+  reservasSalones.forEach((reserva) => {
+    const fecha = getFechaKey(reserva.fecha);
+    const grupo = gruposSalones.get(fecha) ?? [];
+    grupo.push(reserva);
+    gruposSalones.set(fecha, grupo);
+  });
 
-        if (
-          ocupados !== undefined &&
-          ocupados >= 5
-        ) {
-          backgroundColor = "#047857";
-          borderColor = "#065f46";
-        }
-      }
+  const eventosPalapa: EventoCalendario[] = [];
 
-      const nombreSocio =
-        reserva.user?.name ?? "Socio";
+  gruposPalapa.forEach((reservasDelDia, fecha) => {
+    const ocupados = getOcupacionPalapa(fecha, reservasPalapa);
 
-      const accionNumber =
-        reserva.user?.accionNumber;
+    const finalizada = reservasDelDia.every(reservaFinalizada);
+    const tieneReservaPropia = reservasDelDia.some(
+      (reserva) => reserva.esPropia === true
+    );
+
+    eventosPalapa.push({
+      id: `reserva-palapa-${fecha}`,
+      title: finalizada
+        ? `Finalizada · Palapa · ${reservasDelDia.length}`
+        : `Palapa · ${reservasDelDia.length}`,
+      start: fecha,
+      allDay: true,
+      backgroundColor: finalizada
+        ? "#9ca3af"
+        : !esAdmin && tieneReservaPropia
+          ? "#047857"
+          : ocupados >= 5
+            ? "#047857"
+            : "#10b981",
+      borderColor: finalizada
+        ? "#6b7280"
+        : !esAdmin && tieneReservaPropia
+          ? "#064e3b"
+          : ocupados >= 5
+            ? "#065f46"
+            : "#059669",
+      textColor: "#ffffff",
+      extendedProps: {
+        reserva: reservasDelDia[0],
+        reservas: reservasDelDia,
+        tipo: "PALAPA",
+        ocupados,
+        limite: 5,
+        finalizada,
+      },
+    });
+  });
+
+  const eventosSalones: EventoCalendario[] = [];
+
+  gruposSalones.forEach((reservasDelDia, fecha) => {
+    const finalizada = reservasDelDia.every(reservaFinalizada);
+    const tieneReservaPropia = reservasDelDia.some(
+      (reserva) => reserva.esPropia === true
+    );
+
+    eventosSalones.push({
+      id: `reserva-salones-${fecha}`,
+      title: finalizada
+        ? `Finalizada · Salón · ${reservasDelDia.length}`
+        : `Salón · ${reservasDelDia.length}`,
+      start: fecha,
+      allDay: true,
+      backgroundColor: finalizada
+        ? "#9ca3af"
+        : !esAdmin && tieneReservaPropia
+          ? "#1e40af"
+          : "#2563eb",
+      borderColor: finalizada
+        ? "#6b7280"
+        : !esAdmin && tieneReservaPropia
+          ? "#1e3a8a"
+          : "#1d4ed8",
+      textColor: "#ffffff",
+      extendedProps: {
+        reserva: reservasDelDia[0],
+        reservas: reservasDelDia,
+        tipo: "SALON",
+        finalizada,
+      },
+    });
+  });
+
+  const eventosBloqueos: EventoCalendario[] = bloqueos
+    .filter((bloqueo) => bloqueo.activo !== false)
+    .map((bloqueo) => {
+      const fecha = getFechaKey(bloqueo.fecha);
+      const nombreArea =
+        bloqueo.area === "SALON" ? "Salón" : "Palapa";
+
+      const titulo = bloqueo.motivo
+        ? `Bloqueado · ${nombreArea} · ${bloqueo.motivo}`
+        : `Bloqueado · ${nombreArea}`;
 
       return {
-        id: `reserva-${reserva.id}`,
-
-        title: formatLugar(reserva.lugar),
-
+        id: `bloqueo-${bloqueo.id}`,
+        title: titulo,
         start: fecha,
-
         allDay: true,
-
-        backgroundColor,
-
-        borderColor,
-
+        backgroundColor: "#dc2626",
+        borderColor: "#b91c1c",
         textColor: "#ffffff",
-
         extendedProps: {
-          reserva,
-          tipo: reserva.tipo,
-          ocupados,
-          limite: esPalapa ? 5 : undefined,
-          nombreSocio,
-          accionNumber,
-          horario: reserva.horario,
+          bloqueo,
+          tipo: bloqueo.area,
         },
       };
     });
 
-  const eventosBloqueos: EventoCalendario[] =
-    bloqueos
-      .filter(
-        (bloqueo) =>
-          bloqueo.activo !== false,
-      )
-      .map((bloqueo) => {
-        const fecha = getFechaKey(
-          bloqueo.fecha,
-        );
-
-        const nombreArea =
-          bloqueo.area === "SALON"
-            ? "Salón"
-            : "Palapa";
-
-        const titulo = bloqueo.motivo
-          ? `Bloqueado · ${nombreArea} · ${bloqueo.motivo}`
-          : `Bloqueado · ${nombreArea}`;
-
-        return {
-          id: `bloqueo-${bloqueo.id}`,
-
-          title: titulo,
-
-          start: fecha,
-
-          allDay: true,
-
-          backgroundColor: "#dc2626",
-
-          borderColor: "#b91c1c",
-
-          textColor: "#ffffff",
-
-          extendedProps: {
-            bloqueo,
-            tipo: bloqueo.area,
-          },
-        };
-      });
-
   return [
-    ...eventosReservas,
+    ...eventosPalapa,
+    ...eventosSalones,
     ...eventosBloqueos,
   ];
 }

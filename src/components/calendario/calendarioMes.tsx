@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useMemo } from "react";
@@ -31,13 +32,12 @@ export default function CalendarioMes({
 }: CalendarioMesProps) {
   const reservasDelMes = useMemo(() => {
     return reservas.filter((reserva) => {
-      const fechaReserva =
-        getFechaKey(reserva.fecha);
+      const fechaReserva = getFechaKey(reserva.fecha);
 
       return (
         fechaReserva.slice(0, 7) ===
         `${fecha.getFullYear()}-${String(
-          fecha.getMonth() + 1,
+          fecha.getMonth() + 1
         ).padStart(2, "0")}`
       );
     });
@@ -45,13 +45,12 @@ export default function CalendarioMes({
 
   const bloqueosDelMes = useMemo(() => {
     return bloqueos.filter((bloqueo) => {
-      const fechaBloqueo =
-        getFechaKey(bloqueo.fecha);
+      const fechaBloqueo = getFechaKey(bloqueo.fecha);
 
       return (
         fechaBloqueo.slice(0, 7) ===
         `${fecha.getFullYear()}-${String(
-          fecha.getMonth() + 1,
+          fecha.getMonth() + 1
         ).padStart(2, "0")}`
       );
     });
@@ -60,46 +59,38 @@ export default function CalendarioMes({
   const eventos = useMemo(() => {
     return crearEventosCalendario(
       reservasDelMes,
-      bloqueosDelMes,
+      bloqueosDelMes
     );
-  }, [
-    reservasDelMes,
-    bloqueosDelMes,
-  ]);
+  }, [reservasDelMes, bloqueosDelMes]);
 
-  const nombreMes =
-    fecha.toLocaleDateString(
-      "es-MX",
-      {
-        month: "long",
-      },
+  const nombreMes = fecha.toLocaleDateString("es-MX", {
+    month: "long",
+  });
+
+  const renderIndicador = (arg: EventContentArg) => {
+    const tipo = arg.event.extendedProps?.tipo;
+
+    const esBloqueo = Boolean(
+      arg.event.extendedProps?.bloqueo
     );
 
-  const renderIndicador = (
-    arg: EventContentArg
-  ) => {
-    const tipo =
-      arg.event.extendedProps?.tipo;
-
-    const esBloqueo =
-      Boolean(
-        arg.event.extendedProps?.bloqueo
-      );
+    const finalizada = Boolean(
+      arg.event.extendedProps?.finalizada
+    );
 
     let claseIndicador =
       "h-1.5 w-1.5 rounded-full bg-emerald-600";
 
-    if (esBloqueo) {
+    if (finalizada) {
+      claseIndicador =
+        "h-1.5 w-1.5 rounded-full bg-gray-400";
+    } else if (esBloqueo) {
       claseIndicador =
         "h-1.5 w-1.5 rounded-full bg-red-500";
-    } else if (
-      tipo === "SALON"
-    ) {
+    } else if (tipo === "SALON") {
       claseIndicador =
         "h-1.5 w-1.5 rounded-full bg-blue-600";
-    } else if (
-      tipo === "PALAPA"
-    ) {
+    } else if (tipo === "PALAPA") {
       claseIndicador =
         "h-1.5 w-1.5 rounded-full bg-emerald-600";
     }
@@ -107,9 +98,7 @@ export default function CalendarioMes({
     return (
       <span
         className={`${claseIndicador} mx-auto block`}
-        aria-label={
-          arg.event.title
-        }
+        aria-label={arg.event.title}
       />
     );
   };
@@ -132,9 +121,7 @@ export default function CalendarioMes({
 
       <div className="calendario-mini p-2">
         <FullCalendar
-          plugins={[
-            dayGridPlugin,
-          ]}
+          plugins={[dayGridPlugin]}
           initialView="dayGridMonth"
           initialDate={fecha}
           locale="es"
@@ -146,9 +133,7 @@ export default function CalendarioMes({
           dayMaxEvents={false}
           events={eventos}
           eventDisplay="block"
-          eventContent={
-            renderIndicador
-          }
+          eventContent={renderIndicador}
           dayHeaderFormat={{
             weekday: "narrow",
           }}

@@ -1,8 +1,6 @@
-
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -29,9 +27,7 @@ const MIME_PERMITIDOS: Record<string, string[]> = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
   xls: ["application/vnd.ms-excel"],
-  xlsx: [
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ],
+  xlsx: ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
   ppt: ["application/vnd.ms-powerpoint"],
   pptx: [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
@@ -46,55 +42,48 @@ export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session || session.user.role !== "ADMIN") {
+    if (session?.user?.role !== "ADMIN") {
       return NextResponse.json(
-        { error: "No autorizado." },
+        { error: "No tienes permisos para subir archivos." },
         { status: 401 }
       );
     }
 
-    const body = (await request.json()) as {
-      nombreOriginal?: unknown;
-      mimeType?: unknown;
-      sizeBytes?: unknown;
-      albumId?: unknown;
-    };
+    const body = await request.json();
 
-    if (
-      typeof body.nombreOriginal !== "string" ||
-      !body.nombreOriginal.trim() ||
-      body.nombreOriginal.length > 255
-    ) {
+    const nombreOriginal =
+      typeof body.nombreOriginal === "string"
+        ? body.nombreOriginal.trim()
+        : "";
+
+    const mimeType =
+      typeof body.mimeType === "string" ? body.mimeType.trim() : "";
+
+    const sizeBytes = Number(body.sizeBytes);
+
+    if (!nombreOriginal || nombreOriginal.length > 255) {
       return NextResponse.json(
         { error: "El nombre del archivo no es válido." },
         { status: 400 }
       );
     }
 
-    if (
-      typeof body.mimeType !== "string" ||
-      !body.mimeType.trim()
-    ) {
-      return NextResponse.json(
-        { error: "El tipo de archivo no es válido." },
-        { status: 400 }
-      );
-    }
-
-    if (
-      typeof body.sizeBytes !== "number" ||
-      !Number.isSafeInteger(body.sizeBytes) ||
-      body.sizeBytes <= 0 ||
-      body.sizeBytes > MAX_FILE_SIZE
-    ) {
+    if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_FILE_SIZE) {
       return NextResponse.json(
         { error: "El archivo debe pesar entre 1 byte y 100 MB." },
         { status: 400 }
       );
     }
 
-    const extension = obtenerExtension(body.nombreOriginal);
-    const tipo = obtenerTipoArchivo(body.nombreOriginal);
+    if (!mimeType) {
+      return NextResponse.json(
+        { error: "No se pudo identificar el formato del archivo." },
+        { status: 400 }
+      );
+    }
+
+    const extension = obtenerExtension(nombreOriginal);
+    const tipo = obtenerTipoArchivo(nombreOriginal);
 
     if (!tipo || !MIME_PERMITIDOS[extension]) {
       return NextResponse.json(
@@ -103,52 +92,50 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!MIME_PERMITIDOS[extension].includes(body.mimeType)) {
+    if (!MIME_PERMITIDOS[extension].includes(mimeType)) {
       return NextResponse.json(
-        { error: "La extensión y el tipo MIME del archivo no coinciden." },
+        { error: "El tipo MIME no coincide con la extensión del archivo." },
         { status: 400 }
       );
     }
 
-    let albumId: string | null = null;
+    if (typeof body.albumId !== "string" || !body.albumId.trim()) {
+      return NextResponse.json(
+        { error: "Debes seleccionar un álbum para subir los archivos." },
+        { status: 400 }
+      );
+    }
 
-    if (body.albumId !== undefined && body.albumId !== null && body.albumId !== "") {
-      if (typeof body.albumId !== "string") {
-        return NextResponse.json(
-          { error: "El álbum seleccionado no es válido." },
-          { status: 400 }
-        );
-      }
+    const album = await prisma.albumGaleria.findUnique({
+      where: { id: body.albumId },
+      select: { id: true },
+    });
 
-      const album = await prisma.albumGaleria.findUnique({
-        where: { id: body.albumId },
-        select: { id: true },
-      });
+    if (!album) {
+      return NextResponse.json(
+        { error: "El álbum seleccionado no existe." },
+        { status: 404 }
+      );
+    }
 
-      if (!album) {
-        return NextResponse.json(
-          { error: "El álbum seleccionado no existe." },
-          { status: 404 }
-        );
-      }
+    const accionNumber = session.user.accionNumber;
 
-      albumId = album.id;
+    if (!accionNumber) {
+      return NextResponse.json(
+        { error: "No se pudo identificar al administrador." },
+        { status: 401 }
+      );
     }
 
     const administrador = await prisma.user.findUnique({
-      where: {
-        accionNumber: session.user.accionNumber,
-      },
-      select: {
-        id: true,
-        role: true,
-      },
+      where: { accionNumber },
+      select: { id: true },
     });
 
-    if (!administrador || administrador.role !== "ADMIN") {
+    if (!administrador) {
       return NextResponse.json(
-        { error: "No se pudo verificar al administrador." },
-        { status: 401 }
+        { error: "No se encontró al administrador." },
+        { status: 404 }
       );
     }
 
@@ -159,10 +146,10 @@ export async function POST(request: Request) {
       .createSignedUploadUrl(storagePath);
 
     if (error || !data) {
-      console.error("Error al generar permiso de subida:", error);
+      console.error("Error al generar URL de subida:", error);
 
       return NextResponse.json(
-        { error: "No se pudo autorizar la subida del archivo." },
+        { error: "No se pudo preparar la subida del archivo." },
         { status: 500 }
       );
     }
@@ -172,15 +159,15 @@ export async function POST(request: Request) {
       storagePath,
       tipo,
       extension,
-      mimeType: body.mimeType,
-      sizeBytes: body.sizeBytes,
-      albumId,
+      mimeType,
+      sizeBytes,
+      albumId: album.id,
     });
   } catch (error) {
-    console.error("Error al preparar la subida:", error);
+    console.error("Error al firmar subida:", error);
 
     return NextResponse.json(
-      { error: "No se pudo preparar la subida del archivo." },
+      { error: "Ocurrió un error al preparar la subida." },
       { status: 500 }
     );
   }

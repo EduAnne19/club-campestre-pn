@@ -104,6 +104,10 @@ export default function AdminCalendarioPage() {
     const data =
       (await response.json()) as CalendarResponse;
 
+      console.log(
+  "PRIMERA RESERVA RECIBIDA:",
+  data.reservas[0]
+);
     const reservasCalendario: ReservaCalendario[] =
       data.reservas.map((reserva) => ({
         id: reserva.id,
@@ -152,6 +156,15 @@ export default function AdminCalendarioPage() {
         }
 
         setReservas(data.reservas);
+        console.log(
+  "TOTAL RESERVAS:",
+  data.reservas.length,
+  "RESERVAS POR MES:",
+  data.reservas.map((r) => ({
+    fecha: r.fecha,
+    lugar: r.lugar,
+  }))
+);
         setBloqueos(data.bloqueos);
       } catch (error) {
         if (!activo) {
@@ -183,6 +196,15 @@ export default function AdminCalendarioPage() {
       const data = await cargarCalendario();
 
       setReservas(data.reservas);
+      console.log(
+  "TOTAL RESERVAS:",
+  data.reservas.length,
+  "RESERVAS POR MES:",
+  data.reservas.map((r) => ({
+    fecha: r.fecha,
+    lugar: r.lugar,
+  }))
+);
       setBloqueos(data.bloqueos);
     } catch (error) {
       console.error(

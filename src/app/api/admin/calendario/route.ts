@@ -1,22 +1,25 @@
 import { prisma } from "@/lib/prisma";
-
 import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const reservas =
-      await prisma.reserva.findMany({
-        include: {
-          user: true,
+    const reservas = await prisma.reserva.findMany({
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            accionNumber: true,
+          },
         },
-      });
+      },
+    });
 
-    const bloqueos =
-      await prisma.bloqueoFecha.findMany({
-        where: {
-          activo: true,
-        },
-      });
+    const bloqueos = await prisma.bloqueoFecha.findMany({
+      where: {
+        activo: true,
+      },
+    });
 
     return NextResponse.json({
       reservas,
@@ -27,8 +30,7 @@ export async function GET() {
 
     return NextResponse.json(
       {
-        error:
-          "Error al obtener calendario",
+        error: "Error al obtener calendario",
       },
       { status: 500 }
     );

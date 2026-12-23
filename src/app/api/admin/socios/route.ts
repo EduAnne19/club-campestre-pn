@@ -29,6 +29,7 @@ export async function GET() {
         accionNumber: true,
         email: true,
         createdAt: true,
+        activo: true,
       },
     });
 
@@ -42,7 +43,6 @@ export async function GET() {
     );
   }
 }
-
 
 export async function POST(request: Request) {
   try {
@@ -137,6 +137,7 @@ export async function POST(request: Request) {
         email: email || null,
         password: passwordHash,
         role: "SOCIO",
+        activo: true,
       },
       select: {
         id: true,
@@ -144,11 +145,11 @@ export async function POST(request: Request) {
         accionNumber: true,
         email: true,
         createdAt: true,
+        activo: true,
       },
     });
 
     return NextResponse.json(socio, { status: 201 });
-
   } catch (error) {
     console.error("Error al registrar socio:", error);
 

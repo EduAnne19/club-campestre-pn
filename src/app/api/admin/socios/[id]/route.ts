@@ -110,6 +110,7 @@ export async function PUT(
         accionNumber: true,
         email: true,
         createdAt: true,
+        activo: true,
       },
     });
 
@@ -123,7 +124,6 @@ export async function PUT(
     );
   }
 }
-
 
 export async function PATCH(
   request: Request,
@@ -142,18 +142,6 @@ export async function PATCH(
     const { id } = await params;
     const body = await request.json();
 
-    const password =
-      typeof body.password === "string"
-        ? body.password
-        : "";
-
-    if (password.length < 8) {
-      return NextResponse.json(
-        { error: "La contraseña debe tener al menos 8 caracteres" },
-        { status: 400 }
-      );
-    }
-
     const socio = await prisma.user.findUnique({
       where: { id },
       select: {
@@ -166,6 +154,44 @@ export async function PATCH(
       return NextResponse.json(
         { error: "Socio no encontrado" },
         { status: 404 }
+      );
+    }
+
+    // Dar de baja o reactivar socio
+    if (typeof body.activo === "boolean") {
+      const socioActualizado = await prisma.user.update({
+        where: { id },
+        data: {
+          activo: body.activo,
+        },
+        select: {
+          id: true,
+          name: true,
+          accionNumber: true,
+          email: true,
+          createdAt: true,
+          activo: true,
+        },
+      });
+
+      return NextResponse.json({
+        message: body.activo
+          ? "Socio reactivado correctamente"
+          : "Socio dado de baja correctamente",
+        socio: socioActualizado,
+      });
+    }
+
+    // Restablecer contraseña
+    const password =
+      typeof body.password === "string"
+        ? body.password
+        : "";
+
+    if (password.length < 8) {
+      return NextResponse.json(
+        { error: "La contraseña debe tener al menos 8 caracteres" },
+        { status: 400 }
       );
     }
 
@@ -182,10 +208,10 @@ export async function PATCH(
       message: "Contraseña restablecida correctamente",
     });
   } catch (error) {
-    console.error("Error al restablecer contraseña:", error);
+    console.error("Error al actualizar socio:", error);
 
     return NextResponse.json(
-      { error: "Error al restablecer la contraseña" },
+      { error: "Error al actualizar el socio" },
       { status: 500 }
     );
   }

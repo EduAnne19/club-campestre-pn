@@ -1,7 +1,5 @@
-
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -24,182 +22,168 @@ interface DatosRegistro {
 }
 
 export async function POST(request: Request) {
-  let storagePath: string | null = null;
-
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session || session.user.role !== "ADMIN") {
+    if (session?.user?.role !== "ADMIN") {
       return NextResponse.json(
-        { error: "No autorizado." },
+        { error: "No tienes permisos para registrar archivos." },
         { status: 401 }
       );
     }
 
     const body = (await request.json()) as DatosRegistro;
 
-    if (
-      typeof body.storagePath !== "string" ||
-      typeof body.nombre !== "string" ||
-      typeof body.nombreOriginal !== "string" ||
-      typeof body.mimeType !== "string" ||
-      typeof body.sizeBytes !== "number" ||
-      !Number.isSafeInteger(body.sizeBytes) ||
-      body.sizeBytes <= 0 ||
-      body.sizeBytes > MAX_FILE_SIZE
-    ) {
-      return NextResponse.json(
-        { error: "Los datos del archivo no son válidos." },
-        { status: 400 }
-      );
-    }
-
-    const nombre = body.nombre.trim();
-    const nombreOriginal = body.nombreOriginal.trim();
-    const mimeType = body.mimeType.trim();
-
-    if (
-      !nombre ||
-      nombre.length > 150 ||
-      !nombreOriginal ||
-      nombreOriginal.length > 255 ||
-      !mimeType
-    ) {
-      return NextResponse.json(
-        { error: "El nombre o tipo de archivo no es válido." },
-        { status: 400 }
-      );
-    }
-
-    if (
-      body.descripcion !== undefined &&
-      body.descripcion !== null &&
-      typeof body.descripcion !== "string"
-    ) {
-      return NextResponse.json(
-        { error: "La descripción no es válida." },
-        { status: 400 }
-      );
-    }
-
+    const storagePath =
+      typeof body.storagePath === "string" ? body.storagePath.trim() : "";
+    const nombre = typeof body.nombre === "string" ? body.nombre.trim() : "";
+    const nombreOriginal =
+      typeof body.nombreOriginal === "string"
+        ? body.nombreOriginal.trim()
+        : "";
     const descripcion =
       typeof body.descripcion === "string"
-        ? body.descripcion.trim() || null
+        ? body.descripcion.trim()
         : null;
+    const mimeType =
+      typeof body.mimeType === "string" ? body.mimeType.trim() : "";
+    const sizeBytes = Number(body.sizeBytes);
+
+    if (!storagePath || !nombre || nombre.length > 150) {
+      return NextResponse.json(
+        { error: "El nombre o la ruta del archivo no son válidos." },
+        { status: 400 }
+      );
+    }
+
+    if (!nombreOriginal || nombreOriginal.length > 255 || !mimeType) {
+      return NextResponse.json(
+        { error: "Los datos originales del archivo no son válidos." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !Number.isSafeInteger(sizeBytes) ||
+      sizeBytes <= 0 ||
+      sizeBytes > MAX_FILE_SIZE
+    ) {
+      return NextResponse.json(
+        { error: "El tamaño del archivo no es válido." },
+        { status: 400 }
+      );
+    }
 
     if (descripcion && descripcion.length > 1000) {
       return NextResponse.json(
-        { error: "La descripción no puede superar los 1000 caracteres." },
+        { error: "La descripción no puede superar 1000 caracteres." },
         { status: 400 }
       );
     }
 
-    storagePath = body.storagePath;
+    if (typeof body.albumId !== "string" || !body.albumId.trim()) {
+      return NextResponse.json(
+        { error: "Debes seleccionar un álbum para registrar el archivo." },
+        { status: 400 }
+      );
+    }
+
+    const album = await prisma.albumGaleria.findUnique({
+      where: { id: body.albumId },
+      select: { id: true },
+    });
+
+    if (!album) {
+      return NextResponse.json(
+        { error: "El álbum seleccionado no existe." },
+        { status: 404 }
+      );
+    }
 
     const partesRuta = storagePath.split("/");
-    const extension = obtenerExtension(nombreOriginal);
-    const tipo = obtenerTipoArchivo(nombreOriginal);
+    const anio = partesRuta[0];
+    const nombreStorage = partesRuta[1];
 
     if (
       partesRuta.length !== 2 ||
-      !/^\d{4}$/.test(partesRuta[0]) ||
-      !/^[0-9a-f-]{36}\.[a-z0-9]+$/i.test(partesRuta[1]) ||
-      !tipo ||
-      !storagePath.endsWith(`.${extension}`)
+      !/^\d{4}$/.test(anio) ||
+      !nombreStorage ||
+      !/^[0-9a-f-]{36}\.[a-z0-9]+$/i.test(nombreStorage)
     ) {
       return NextResponse.json(
-        { error: "La ruta o el formato del archivo no son válidos." },
+        { error: "La ruta del archivo no es válida." },
         { status: 400 }
       );
     }
 
-    const { data: archivosStorage, error: errorStorage } =
-      await supabaseAdmin.storage
-        .from(BUCKET)
-        .list(partesRuta[0], {
-          search: partesRuta[1],
-          limit: 100,
-        });
+    const extension = obtenerExtension(nombreOriginal);
+    const tipo = obtenerTipoArchivo(nombreOriginal);
+
+    if (!tipo || !nombreStorage.toLowerCase().endsWith(`.${extension}`)) {
+      return NextResponse.json(
+        { error: "El formato del archivo no es válido." },
+        { status: 400 }
+      );
+    }
+
+    const { data: objetos, error: errorStorage } = await supabaseAdmin.storage
+      .from(BUCKET)
+      .list(anio, {
+        search: nombreStorage,
+        limit: 100,
+      });
 
     if (errorStorage) {
       console.error("Error al verificar archivo en Storage:", errorStorage);
 
       return NextResponse.json(
-        { error: "No se pudo verificar el archivo subido." },
+        { error: "No se pudo verificar el archivo almacenado." },
         { status: 500 }
       );
     }
 
-    const archivoStorage = archivosStorage.find(
-      (archivo) => archivo.name === partesRuta[1]
-    );
+    const objeto = objetos?.find((item) => item.name === nombreStorage);
 
-    if (!archivoStorage) {
+    if (!objeto) {
       return NextResponse.json(
-        { error: "El archivo no existe en el almacenamiento." },
+        { error: "No se encontró el archivo en el almacenamiento." },
+        { status: 404 }
+      );
+    }
+
+    const metadata = objeto.metadata as
+      | { size?: number; mimetype?: string }
+      | null;
+
+    if (
+      !metadata ||
+      Number(metadata.size) !== sizeBytes ||
+      metadata.mimetype !== mimeType
+    ) {
+      return NextResponse.json(
+        { error: "Los datos del archivo no coinciden con el archivo subido." },
         { status: 400 }
       );
     }
 
-    const metadata = archivoStorage.metadata;
-    const tamanoStorage = Number(metadata?.size);
-    const mimeStorage = metadata?.mimetype;
+    const accionNumber = session.user.accionNumber;
 
-    if (
-      !Number.isSafeInteger(tamanoStorage) ||
-      tamanoStorage !== body.sizeBytes ||
-      tamanoStorage > MAX_FILE_SIZE ||
-      mimeStorage !== mimeType
-    ) {
+    if (!accionNumber) {
       return NextResponse.json(
-        { error: "Los datos del archivo no coinciden con el almacenamiento." },
-        { status: 400 }
+        { error: "No se pudo identificar al administrador." },
+        { status: 401 }
       );
-    }
-
-    let albumId: string | null = null;
-
-    if (
-      body.albumId !== undefined &&
-      body.albumId !== null &&
-      body.albumId !== ""
-    ) {
-      if (typeof body.albumId !== "string") {
-        return NextResponse.json(
-          { error: "El álbum seleccionado no es válido." },
-          { status: 400 }
-        );
-      }
-
-      const album = await prisma.albumGaleria.findUnique({
-        where: { id: body.albumId },
-        select: { id: true },
-      });
-
-      if (!album) {
-        return NextResponse.json(
-          { error: "El álbum seleccionado no existe." },
-          { status: 404 }
-        );
-      }
-
-      albumId = album.id;
     }
 
     const administrador = await prisma.user.findUnique({
-      where: {
-        accionNumber: session.user.accionNumber,
-      },
-      select: {
-        id: true,
-        role: true,
-      },
+      where: { accionNumber },
+      select: { id: true },
     });
 
-    if (!administrador || administrador.role !== "ADMIN") {
+    if (!administrador) {
       return NextResponse.json(
-        { error: "No se pudo verificar al administrador." },
-        { status: 401 }
+        { error: "No se encontró al administrador." },
+        { status: 404 }
       );
     }
 
@@ -208,38 +192,31 @@ export async function POST(request: Request) {
         data: {
           nombre,
           nombreOriginal,
-          descripcion,
+          descripcion: descripcion || null,
           tipo,
           mimeType,
           extension,
-          sizeBytes: BigInt(body.sizeBytes),
+          sizeBytes: BigInt(sizeBytes),
           storagePath,
-          albumId,
+          albumId: album.id,
           subidoPorId: administrador.id,
           estado: "PUBLICADO",
         },
         select: {
           id: true,
           nombre: true,
-          nombreOriginal: true,
           tipo: true,
-          albumId: true,
           estado: true,
+          albumId: true,
           createdAt: true,
         },
       });
 
-      return NextResponse.json(archivo, { status: 201 });
+      return NextResponse.json({ archivo }, { status: 201 });
     } catch (error) {
-      console.error("Error al guardar archivo en Prisma:", error);
+      await supabaseAdmin.storage.from(BUCKET).remove([storagePath]);
 
-      const { error: errorEliminar } = await supabaseAdmin.storage
-        .from(BUCKET)
-        .remove([storagePath]);
-
-      if (errorEliminar) {
-        console.error("No se pudo eliminar el archivo huérfano:", errorEliminar);
-      }
+      console.error("Error al registrar archivo en Prisma:", error);
 
       return NextResponse.json(
         { error: "No se pudo registrar el archivo en la base de datos." },
@@ -247,10 +224,10 @@ export async function POST(request: Request) {
       );
     }
   } catch (error) {
-    console.error("Error al registrar archivo:", error);
+    console.error("Error al registrar subida:", error);
 
     return NextResponse.json(
-      { error: "No se pudo registrar el archivo." },
+      { error: "Ocurrió un error al registrar el archivo." },
       { status: 500 }
     );
   }

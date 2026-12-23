@@ -6,9 +6,7 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 
-import type {
-  EventMountArg,
-} from "@fullcalendar/core";
+import { getFechaKey } from "@/lib/calendario/utils";
 
 import type {
   BloqueoCalendario,
@@ -16,6 +14,7 @@ import type {
   EventoCalendario,
   ReservaCalendario,
   TipoReserva,
+    LugarCalendario,
 } from "./calendario.types";
 
 import CalendarioAnual from "./calendarioAnual";
@@ -29,10 +28,11 @@ import { crearEventosCalendario } from "./calendarioEventos";
 type CalendarioPropsExtendido = CalendarioProps & {
   onSeleccionarFecha?: (fecha: string) => void;
 
-  onCrearReserva?: (
-    fecha: string,
-    tipo: TipoReserva
-  ) => void;
+onCrearReserva?: (
+  fecha: string,
+  tipo: TipoReserva,
+  lugar?: LugarCalendario
+) => void;
 
   onEditarReserva?: (
     reserva: ReservaCalendario
@@ -55,7 +55,7 @@ type CalendarioPropsExtendido = CalendarioProps & {
 type DisponibilidadModal = {
   disponible: boolean;
   bloqueado: boolean;
-  motivo?: string;
+  motivo?: string | null;
   ocupados: number;
   restantes: number;
   limite: number;
@@ -164,26 +164,29 @@ function obtenerNombreLugar(
   }
 }
 
-function formatearFechaTooltip(
-  fecha: string
-): string {
-  const [año, mes, dia] =
-    fecha.split("-").map(Number);
+function formatearFechaTooltip(fecha: string): string {
+  if (!fecha) return "Fecha no disponible";
 
-  const fechaLocal = new Date(
-    año,
-    mes - 1,
-    dia
-  );
+  const [año, mes, dia] = fecha
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
 
-  return fechaLocal.toLocaleDateString(
-    "es-MX",
-    {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    }
-  );
+  if (!año || !mes || !dia || mes > 12 || dia > 31) {
+    return "Fecha no disponible";
+  }
+
+  const fechaLocal = new Date(año, mes - 1, dia);
+
+  if (Number.isNaN(fechaLocal.getTime())) {
+    return "Fecha no disponible";
+  }
+
+  return fechaLocal.toLocaleDateString("es-MX", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 }
 
 function fechaPermiteAcciones(
@@ -246,6 +249,9 @@ export default function Calendario({
   const [tipoModal, setTipoModal] =
     useState<TipoReserva>("PALAPA");
 
+    const [lugarModal, setLugarModal] =
+  useState<LugarCalendario>("PALAPA");
+
   const [reservaSeleccionada, setReservaSeleccionada] =
     useState<ReservaCalendario | null>(null);
 
@@ -275,171 +281,115 @@ export default function Calendario({
     );
   }, [reservas]);
 
-  const reservasParaMostrar = useMemo(() => {
-    if (!esAdmin || mostrarHistorial) {
-      return reservas;
-    }
+const reservasParaMostrar = useMemo(() => {
+  return reservas;
+}, [reservas]);
 
-    return reservasVigentes;
-  }, [
-    esAdmin,
-    mostrarHistorial,
-    reservas,
-    reservasVigentes,
-  ]);
+function normalizarTexto(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+const reservasFiltradas = useMemo(() => {
+  const textoSocio = normalizarTexto(socioFiltro);
 
-  const reservasFiltradas = useMemo(() => {
-    return reservasParaMostrar.filter(
-      (reserva) => {
-        let coincideLugar = true;
+  return reservasParaMostrar.filter((reserva) => {
+    const coincideLugar =
+      tipoFiltro === "TODOS" ||
+      (tipoFiltro === "SALON" && reserva.tipo === "SALON") ||
+      (tipoFiltro === "PALAPA" && reserva.tipo === "PALAPA");
 
-        if (
-          tipoFiltro ===
-          "SALON_PRESIDENTE"
-        ) {
-          coincideLugar =
-            reserva.lugar ===
-            "SALON_PRESIDENTE";
-        }
+    if (!coincideLugar) return false;
 
-        if (
-          tipoFiltro ===
-          "SALON_PIÑATA"
-        ) {
-          coincideLugar =
-            reserva.lugar ===
-            "SALON_PIÑATA";
-        }
+    if (!textoSocio) return true;
 
-        if (tipoFiltro === "PALAPA") {
-          coincideLugar =
-            reserva.tipo === "PALAPA";
-        }
-
-        const textoSocio =
-          socioFiltro.trim().toLowerCase();
-
-        if (!textoSocio) {
-          return coincideLugar;
-        }
-
-        const nombre =
-          reserva.user?.name
-            ?.toLowerCase() ?? "";
-
-        const accion =
-          reserva.user?.accionNumber
-            ?.toLowerCase() ?? "";
-
-        const coincideSocio =
-          nombre.includes(textoSocio) ||
-          accion.includes(textoSocio);
-
-        return (
-          coincideLugar &&
-          coincideSocio
-        );
-      }
+    const nombre = normalizarTexto(
+      reserva.user?.name ?? ""
     );
-  }, [
-    reservasParaMostrar,
-    tipoFiltro,
-    socioFiltro,
-  ]);
 
-  const eventos = useMemo<EventoCalendario[]>(
-    () => {
-      return crearEventosCalendario(
-        reservasFiltradas,
-        bloqueos
-      );
-    },
-    [
+    const accion = normalizarTexto(
+      reserva.user?.accionNumber ?? ""
+    );
+
+    return (
+      nombre.includes(textoSocio) ||
+      accion.includes(textoSocio)
+    );
+  });
+}, [
+  reservasParaMostrar,
+  tipoFiltro,
+  socioFiltro,
+]);
+
+console.table(
+  reservas.map((reserva) => ({
+    lugar: reserva.lugar,
+    tipo: reserva.tipo,
+    nombre: reserva.user?.name,
+    accion: reserva.user?.accionNumber,
+  }))
+);
+
+console.log("Texto buscado:", socioFiltro);
+
+const eventos = useMemo<EventoCalendario[]>(
+  () => {
+    return crearEventosCalendario(
       reservasFiltradas,
       bloqueos,
-    ]
-  );
+      esAdmin
+    );
+  },
+  [
+    reservasFiltradas,
+    bloqueos,
+    esAdmin,
+  ]
+);
 
-  const disponibilidadModal =
-    useMemo<DisponibilidadModal | null>(() => {
-      if (!fechaSeleccionada) {
-        return null;
-      }
+const disponibilidadModal =
+  useMemo<DisponibilidadModal | null>(() => {
+    if (!fechaSeleccionada) return null;
 
-      const reservasDelTipo =
-        reservasVigentes.filter(
-          (reserva) => {
-            return (
-              reserva.fecha
-                .toString()
-                .slice(0, 10) ===
-                fechaSeleccionada &&
-              reserva.tipo === tipoModal
-            );
-          }
-        );
+    const reservasDelLugar = reservasVigentes.filter(
+      (reserva) =>
+        getFechaKey(reserva.fecha) === fechaSeleccionada &&
+        reserva.lugar === lugarModal
+    );
 
-      const bloqueo =
-        bloqueos.find((item) => {
-          return (
-            item.fecha
-              .toString()
-              .slice(0, 10) ===
-              fechaSeleccionada &&
-            item.area === tipoModal &&
-            item.activo !== false
-          );
-        });
+    const tipoBloqueo: TipoReserva =
+      lugarModal === "PALAPA" ? "PALAPA" : "SALON";
 
-      if (tipoModal === "PALAPA") {
-        const limite = 5;
+    const bloqueo = bloqueos.find(
+      (item) =>
+        getFechaKey(item.fecha) === fechaSeleccionada &&
+        item.area === tipoBloqueo &&
+        item.activo !== false
+    );
 
-        const ocupados =
-          reservasDelTipo.length;
+    const limite = lugarModal === "PALAPA" ? 5 : 1;
 
-        const restantes = Math.max(
-          0,
-          limite - ocupados
-        );
+    const ocupados = reservasDelLugar.length;
 
-        return {
-          disponible:
-            !bloqueo &&
-            restantes > 0,
-          bloqueado: Boolean(bloqueo),
-          motivo: bloqueo?.motivo,
-          ocupados,
-          restantes,
-          limite,
-        };
-      }
+    const restantes = Math.max(0, limite - ocupados);
 
-      const limite = 2;
-
-      const ocupados =
-        reservasDelTipo.length;
-
-      const restantes = Math.max(
-        0,
-        limite - ocupados
-      );
-
-      return {
-        disponible:
-          !bloqueo &&
-          restantes > 0,
-        bloqueado: Boolean(bloqueo),
-        motivo: bloqueo?.motivo,
-        ocupados,
-        restantes,
-        limite,
-      };
-    }, [
-      fechaSeleccionada,
-      tipoModal,
-      reservasVigentes,
-      bloqueos,
-    ]);
+    return {
+      disponible: !bloqueo && restantes > 0,
+      bloqueado: Boolean(bloqueo),
+      motivo: bloqueo?.motivo,
+      ocupados,
+      restantes,
+      limite,
+    };
+  }, [
+    fechaSeleccionada,
+    lugarModal,
+    reservasVigentes,
+    bloqueos,
+  ]);
 
   function seleccionarMes(fecha: Date) {
     setMesSeleccionado(fecha);
@@ -467,138 +417,95 @@ export default function Calendario({
     }));
   }
 
-  function obtenerReservaDelTipo(
-    fecha: string,
-    tipo: TipoReserva
-  ) {
-    return (
-      reservasParaMostrar.find(
-        (reserva) => {
-          return (
-            reserva.fecha
-              .toString()
-              .slice(0, 10) === fecha &&
-            reserva.tipo === tipo
-          );
-        }
-      ) ?? null
-    );
+function obtenerReservaDelLugar(
+  fecha: string,
+  lugar: LugarCalendario
+) {
+  return (
+    reservasParaMostrar.find(
+      (reserva) =>
+        getFechaKey(reserva.fecha) === fecha &&
+        reserva.lugar === lugar
+    ) ?? null
+  );
+}
+
+function obtenerBloqueoDelTipo(
+  fecha: string,
+  tipo: TipoReserva
+) {
+  return (
+    bloqueos.find(
+      (bloqueo) =>
+        getFechaKey(bloqueo.fecha) === fecha &&
+        bloqueo.area === tipo &&
+        bloqueo.activo !== false
+    ) ?? null
+  );
+}
+
+function abrirFecha(fecha: string) {
+  if (esAdmin && !fechaPermiteAcciones(fecha)) {
+    return;
   }
 
-  function obtenerBloqueoDelTipo(
-    fecha: string,
-    tipo: TipoReserva
-  ) {
-    return (
-      bloqueos.find((bloqueo) => {
-        return (
-          bloqueo.fecha
-            .toString()
-            .slice(0, 10) === fecha &&
-          bloqueo.area === tipo &&
-          bloqueo.activo !== false
-        );
-      }) ?? null
-    );
-  }
+  const reservasDelDia = reservasParaMostrar.filter(
+    (reserva) => getFechaKey(reserva.fecha) === fecha
+  );
 
-  function abrirFecha(fecha: string) {
-    if (!fechaPermiteAcciones(fecha)) {
-      return;
-    }
+  let lugarInicial: LugarCalendario = "PALAPA";
 
-    const reservasDelDia =
-      reservasParaMostrar.filter(
-        (reserva) => {
-          return (
-            reserva.fecha
-              .toString()
-              .slice(0, 10) === fecha
-          );
-        }
-      );
+if (tipoFiltro === "SALON") {
+  lugarInicial = "SALON_PRESIDENTE";
+} else if (tipoFiltro === "PALAPA") {
+  lugarInicial = "PALAPA";
+} else if (reservasDelDia.length > 0) {
+  lugarInicial = reservasDelDia[0].lugar as LugarCalendario;
+}
 
-    let tipoInicial: TipoReserva =
-      "PALAPA";
+  const tipoInicial: TipoReserva =
+    lugarInicial === "PALAPA" ? "PALAPA" : "SALON";
 
-    if (
-      tipoFiltro ===
-      "SALON_PRESIDENTE"
-    ) {
-      tipoInicial = "SALON";
-    } else if (
-      tipoFiltro ===
-      "SALON_PIÑATA"
-    ) {
-      tipoInicial = "SALON";
-    } else if (
-      tipoFiltro === "PALAPA"
-    ) {
-      tipoInicial = "PALAPA";
-    } else if (
-      reservasDelDia.length > 0
-    ) {
-      tipoInicial =
-        reservasDelDia[0].tipo;
-    }
+  const reserva = obtenerReservaDelLugar(fecha, lugarInicial);
 
-    const reservaDelTipo =
-      obtenerReservaDelTipo(
-        fecha,
-        tipoInicial
-      );
+  const bloqueo = obtenerBloqueoDelTipo(fecha, tipoInicial);
 
-    const bloqueoDelTipo =
-      obtenerBloqueoDelTipo(
-        fecha,
-        tipoInicial
-      );
+  setFechaSeleccionada(fecha);
+  setLugarModal(lugarInicial);
+  setTipoModal(tipoInicial);
+  setReservaSeleccionada(reserva);
+  setBloqueoSeleccionado(bloqueo);
+  setModalAbierto(true);
 
-    setFechaSeleccionada(fecha);
-    setTipoModal(tipoInicial);
+  setTooltip((actual) => ({
+    ...actual,
+    visible: false,
+  }));
 
-    setReservaSeleccionada(
-      reservaDelTipo
-    );
+  onSeleccionarFecha?.(fecha);
+}
 
-    setBloqueoSeleccionado(
-      bloqueoDelTipo
-    );
+function cambiarLugarModal(lugar: LugarCalendario) {
+  if (!fechaSeleccionada) return;
 
-    setModalAbierto(true);
+  const tipo: TipoReserva =
+    lugar === "PALAPA" ? "PALAPA" : "SALON";
 
-    setTooltip((actual) => ({
-      ...actual,
-      visible: false,
-    }));
+  const reserva = obtenerReservaDelLugar(
+    fechaSeleccionada,
+    lugar
+  );
 
-    onSeleccionarFecha?.(fecha);
-  }
+  const bloqueo = obtenerBloqueoDelTipo(
+    fechaSeleccionada,
+    tipo
+  );
 
-  function cambiarTipoModal(
-    tipo: TipoReserva
-  ) {
-    if (!fechaSeleccionada) {
-      setTipoModal(tipo);
-      return;
-    }
-
-    const reserva =
-      obtenerReservaDelTipo(
-        fechaSeleccionada,
-        tipo
-      );
-
-    const bloqueo =
-      obtenerBloqueoDelTipo(
-        fechaSeleccionada,
-        tipo
-      );
-
-    setTipoModal(tipo);
-    setReservaSeleccionada(reserva);
-    setBloqueoSeleccionado(bloqueo);
-  }
+  setLugarModal(lugar);
+  setTipoModal(tipo);
+  setReservaSeleccionada(reserva);
+  setBloqueoSeleccionado(bloqueo);
+}
 
   function handleDateClick(info: {
     dateStr: string;
@@ -606,141 +513,146 @@ export default function Calendario({
     abrirFecha(info.dateStr);
   }
 
-  function handleEventClick(info: {
-    event: {
-      startStr: string;
-      extendedProps: {
-        reserva?: ReservaCalendario;
-        bloqueo?: BloqueoCalendario;
-      };
+function handleEventClick(info: {
+  event: {
+    startStr: string;
+    extendedProps: {
+      reserva?: ReservaCalendario;
+      reservas?: ReservaCalendario[];
+      bloqueo?: BloqueoCalendario;
     };
-  }) {
-    const reserva =
-      info.event.extendedProps.reserva;
+  };
+}) {
+  const reservasEvento =
+    info.event.extendedProps.reservas ?? [];
 
-    const bloqueo =
-      info.event.extendedProps.bloqueo;
+  const reserva =
+    info.event.extendedProps.reserva ??
+    reservasEvento[0];
 
-    const fecha =
-      info.event.startStr.slice(0, 10);
+  const bloqueo = info.event.extendedProps.bloqueo;
+  const fecha = info.event.startStr.slice(0, 10);
 
-    if (!fechaPermiteAcciones(fecha)) {
-      return;
-    }
-
-    let tipo: TipoReserva = "PALAPA";
-
-    if (reserva) {
-      tipo = reserva.tipo;
-    } else if (bloqueo) {
-      tipo = bloqueo.area;
-    }
-
-    const reservaDelTipo =
-      obtenerReservaDelTipo(
-        fecha,
-        tipo
-      );
-
-    const bloqueoDelTipo =
-      obtenerBloqueoDelTipo(
-        fecha,
-        tipo
-      );
-
-    setFechaSeleccionada(fecha);
-    setTipoModal(tipo);
-
-    setReservaSeleccionada(
-      reservaDelTipo
-    );
-
-    setBloqueoSeleccionado(
-      bloqueoDelTipo
-    );
-
-    setModalAbierto(true);
-
-    setTooltip((actual) => ({
-      ...actual,
-      visible: false,
-    }));
-
-    onSeleccionarFecha?.(fecha);
+  if (esAdmin && !fechaPermiteAcciones(fecha)) {
+    return;
   }
 
-  function obtenerDetallesDia(
-    fecha: string
-  ): {
-    titulo: string;
-    detalles: string[];
-  } {
-    const reservasDelDia =
-      reservasParaMostrar.filter(
-        (reserva) =>
-          reserva.fecha
-            .toString()
-            .slice(0, 10) === fecha
-      );
+  let lugar: LugarCalendario = "PALAPA";
 
-    const bloqueosDelDia =
-      bloqueos.filter(
-        (bloqueo) =>
-          bloqueo.fecha
-            .toString()
-            .slice(0, 10) === fecha &&
-          bloqueo.activo !== false
-      );
-
-    const detalles: string[] = [];
-
-    reservasDelDia.forEach(
-      (reserva) => {
-        const nombre =
-          reserva.user?.name ??
-          "Socio";
-
-        const accion =
-          reserva.user?.accionNumber;
-
-        const socioTexto = accion
-          ? `${nombre} · Acción ${accion}`
-          : nombre;
-
-        detalles.push(
-          `${obtenerNombreLugar(
-            reserva
-          )} · ${socioTexto} · ${obtenerTextoHorario(
-            reserva.horario
-          )}`
-        );
-      }
-    );
-
-    bloqueosDelDia.forEach(
-      (bloqueo) => {
-        const area =
-          bloqueo.area === "SALON"
-            ? "Salones"
-            : "Palapas";
-
-        const motivo =
-          bloqueo.motivo
-            ? ` · ${bloqueo.motivo}`
-            : "";
-
-        detalles.push(
-          `Bloqueo · ${area}${motivo}`
-        );
-      }
-    );
-
-    return {
-      titulo:
-        formatearFechaTooltip(fecha),
-      detalles,
-    };
+  if (reserva) {
+    lugar = reserva.lugar as LugarCalendario;
+  } else if (bloqueo?.area === "SALON") {
+    lugar = "SALON_PRESIDENTE";
   }
+
+  const tipo: TipoReserva =
+    lugar === "PALAPA" ? "PALAPA" : "SALON";
+
+  const reservaDelLugar =
+    obtenerReservaDelLugar(fecha, lugar);
+
+  const bloqueoDelTipo =
+    obtenerBloqueoDelTipo(fecha, tipo);
+
+  setFechaSeleccionada(fecha);
+  setLugarModal(lugar);
+  setTipoModal(tipo);
+  setReservaSeleccionada(reservaDelLugar);
+  setBloqueoSeleccionado(bloqueoDelTipo);
+  setModalAbierto(true);
+
+  setTooltip((actual) => ({
+    ...actual,
+    visible: false,
+  }));
+
+  onSeleccionarFecha?.(fecha);
+}
+
+
+function obtenerDetallesDia(
+  fecha: string
+): {
+  titulo: string;
+  detalles: string[];
+} {
+  const reservasDelDia = reservasParaMostrar.filter(
+    (reserva) => getFechaKey(reserva.fecha) === fecha
+  );
+
+  const bloqueosDelDia = bloqueos.filter(
+    (bloqueo) =>
+      getFechaKey(bloqueo.fecha) === fecha &&
+      bloqueo.activo !== false
+  );
+
+  const detalles: string[] = [];
+
+  if (esAdmin) {
+    reservasDelDia.forEach((reserva) => {
+      const socioTexto = reserva.user?.accionNumber
+        ? `${reserva.user.name} · Acción ${reserva.user.accionNumber}`
+        : reserva.user?.name ?? "Socio";
+
+      detalles.push(
+        `${obtenerNombreLugar(reserva)} · ${socioTexto} · ${obtenerTextoHorario(reserva.horario)}`
+      );
+    });
+
+    bloqueosDelDia.forEach((bloqueo) => {
+      const area =
+        bloqueo.area === "SALON" ? "Salones" : "Palapas";
+
+      const motivo = bloqueo.motivo
+        ? ` · ${bloqueo.motivo}`
+        : "";
+
+      detalles.push(`Bloqueo · ${area}${motivo}`);
+    });
+  } else {
+    // Agrupar las reservas por lugar.
+    const grupos = new Map<string, {
+      nombre: string;
+      horarios: string[];
+    }>();
+
+    reservasDelDia.forEach((reserva) => {
+      const clave = reserva.lugar;
+      const nombre = obtenerNombreLugar(reserva);
+      const horario = obtenerTextoHorario(reserva.horario);
+
+      const grupo = grupos.get(clave);
+
+      if (grupo) {
+        grupo.horarios.push(horario);
+      } else {
+        grupos.set(clave, {
+          nombre,
+          horarios: [horario],
+        });
+      }
+    });
+
+    grupos.forEach((grupo) => {
+      detalles.push(
+        `${grupo.nombre} · ${grupo.horarios.join(" / ")}`
+      );
+    });
+
+    bloqueosDelDia.forEach((bloqueo) => {
+      const area =
+        bloqueo.area === "SALON" ? "Salones" : "Palapas";
+
+      detalles.push(`Bloqueo · ${area}`);
+    });
+  }
+
+  return {
+    titulo: formatearFechaTooltip(fecha),
+    detalles,
+  };
+}
+
 
   function mostrarTooltip(
     element: HTMLElement,
@@ -792,52 +704,38 @@ export default function Calendario({
     });
   }
 
-  function handleDayCellDidMount(
-    info: {
-      date: Date;
-      el: HTMLElement;
-    }
-  ) {
-    const fecha = [
-      info.date.getFullYear(),
-      String(
-        info.date.getMonth() + 1
-      ).padStart(2, "0"),
-      String(
-        info.date.getDate()
-      ).padStart(2, "0"),
-    ].join("-");
 
-    const mostrar = () => {
-      const resumen =
-        obtenerDetallesDia(fecha);
-
-      mostrarTooltip(
-        info.el,
-        resumen.titulo,
-        resumen.detalles
-      );
-    };
-
-    const ocultar = () => {
-      setTooltip((actual) => ({
-        ...actual,
-        visible: false,
-      }));
-    };
-
-    info.el.addEventListener(
-      "mouseenter",
-      mostrar
-    );
-
-    info.el.addEventListener(
-      "mouseleave",
-      ocultar
-    );
-
-    info.el.dataset.tooltipFecha = fecha;
+function handleDayCellDidMount(
+  info: {
+    date: Date;
+    el: HTMLElement;
   }
+) {
+  const fecha = getFechaKey(info.date);
+
+  const mostrar = () => {
+    const resumen = obtenerDetallesDia(fecha);
+
+    mostrarTooltip(
+      info.el,
+      resumen.titulo,
+      resumen.detalles
+    );
+  };
+
+  const ocultar = () => {
+    setTooltip((actual) => ({
+      ...actual,
+      visible: false,
+    }));
+  };
+
+  info.el.addEventListener("mouseenter", mostrar);
+  info.el.addEventListener("mouseleave", ocultar);
+
+  info.el.dataset.tooltipFecha = fecha;
+}
+
 
   function handleDayCellMouseLeave() {
     setTooltip((actual) => ({
@@ -846,75 +744,7 @@ export default function Calendario({
     }));
   }
 
-  function handleEventMount(
-    info: EventMountArg
-  ) {
-    const reserva =
-      info.event.extendedProps
-        ?.reserva as
-        | ReservaCalendario
-        | undefined;
 
-    if (!reserva) {
-      return;
-    }
-
-    const nombre =
-      reserva.user?.name ?? "Socio";
-
-    const accion =
-      reserva.user?.accionNumber;
-
-    const horario =
-      obtenerTextoHorario(
-        reserva.horario
-      );
-
-    const detalles = [
-      `${obtenerNombreLugar(
-        reserva
-      )}`,
-      nombre,
-      accion
-        ? `Acción: ${accion}`
-        : null,
-      `Horario: ${horario}`,
-    ].filter(
-      (
-        dato
-      ): dato is string =>
-        dato !== null
-    );
-
-    info.el.removeAttribute(
-      "title"
-    );
-
-    info.el.addEventListener(
-      "mouseenter",
-      () => {
-        mostrarTooltip(
-          info.el,
-          formatearFechaTooltip(
-            reserva.fecha
-              .toString()
-              .slice(0, 10)
-          ),
-          detalles
-        );
-      }
-    );
-
-    info.el.addEventListener(
-      "mouseleave",
-      () => {
-        setTooltip((actual) => ({
-          ...actual,
-          visible: false,
-        }));
-      }
-    );
-  }
 
   async function handleEliminarReserva(
     reserva: ReservaCalendario
@@ -940,26 +770,28 @@ export default function Calendario({
     cerrarModal();
   }
 
-  function handleCrearReserva() {
-    if (!fechaSeleccionada) {
-      return;
-    }
+function handleCrearReserva(
+  lugar: LugarCalendario = lugarModal
+) {
+  if (!fechaSeleccionada) return;
 
-    if (
-      !fechaPermiteAcciones(
-        fechaSeleccionada
-      )
-    ) {
-      return;
-    }
-
-    setModalAbierto(false);
-
-    onCrearReserva?.(
-      fechaSeleccionada,
-      tipoModal
-    );
+  if (!fechaPermiteAcciones(fechaSeleccionada)) {
+    return;
   }
+
+  const tipo: TipoReserva =
+    lugar === "PALAPA" ? "PALAPA" : "SALON";
+
+  setLugarModal(lugar);
+  setTipoModal(tipo);
+  setModalAbierto(false);
+
+  onCrearReserva?.(
+    fechaSeleccionada,
+    tipo,
+    lugar
+  );
+}
 
   function handleBloquear() {
     if (!fechaSeleccionada) {
@@ -986,6 +818,7 @@ export default function Calendario({
     setTipoModal("PALAPA");
     setReservaSeleccionada(null);
     setBloqueoSeleccionado(null);
+    setLugarModal("PALAPA");
   }
 
   return (
@@ -1085,9 +918,6 @@ export default function Calendario({
               events={eventos}
               dateClick={handleDateClick}
               eventClick={handleEventClick}
-              eventDidMount={
-                handleEventMount
-              }
               dayCellDidMount={
                 handleDayCellDidMount
               }
@@ -1161,34 +991,31 @@ export default function Calendario({
         </section>
       )}
 
-      <CalendarioModal
-        abierto={modalAbierto}
-        fecha={fechaSeleccionada}
-        tipo={tipoModal}
-        reserva={reservaSeleccionada}
-        bloqueo={bloqueoSeleccionado}
-        disponibilidad={
-          disponibilidadModal
-        }
-        esAdmin={esAdmin}
-        onCerrar={cerrarModal}
-        onTipoChange={cambiarTipoModal}
-        onCrearReserva={
-          handleCrearReserva
-        }
-        onEditarReserva={
-          onEditarReserva
-        }
-        onEliminarReserva={
-          handleEliminarReserva
-        }
-        onBloquear={
-          handleBloquear
-        }
-        onDesbloquear={
-          onDesbloquear
-        }
-      />
+<CalendarioModal
+  abierto={modalAbierto}
+  fecha={fechaSeleccionada}
+  tipo={tipoModal}
+  reserva={reservaSeleccionada}
+  reservasDia={
+    fechaSeleccionada
+      ? reservasParaMostrar.filter(
+          (reserva) =>
+            getFechaKey(reserva.fecha) === fechaSeleccionada
+        )
+      : []
+  }
+  bloqueo={bloqueoSeleccionado}
+  lugar={lugarModal}
+  disponibilidad={disponibilidadModal}
+  esAdmin={esAdmin}
+  onCerrar={cerrarModal}
+  onLugarChange={cambiarLugarModal}
+  onCrearReserva={handleCrearReserva}
+  onEditarReserva={onEditarReserva}
+  onEliminarReserva={handleEliminarReserva}
+  onBloquear={handleBloquear}
+  onDesbloquear={onDesbloquear}
+/>
     </div>
   );
 }

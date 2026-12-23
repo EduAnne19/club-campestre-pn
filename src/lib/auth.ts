@@ -1,3 +1,4 @@
+
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import { prisma } from "./prisma";
 
@@ -33,9 +34,14 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
+        // Impedir el acceso a socios dados de baja.
+        if (user.role === "SOCIO" && !user.activo) {
+          return null;
+        }
+
         const passwordCorrect = await compare(
           credentials.password,
-          user.password,
+          user.password
         );
 
         if (!passwordCorrect) {

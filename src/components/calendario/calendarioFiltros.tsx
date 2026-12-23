@@ -1,11 +1,11 @@
+
 "use client";
 
 import type { ChangeEvent } from "react";
 
 export type FiltroCalendario =
   | "TODOS"
-  | "SALON_PRESIDENTE"
-  | "SALON_PIÑATA"
+  | "SALON"
   | "PALAPA";
 
 type CalendarioFiltrosProps = {
@@ -78,21 +78,9 @@ export default function CalendarioFiltros({
             onChange={handleTipoChange}
             className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
           >
-            <option value="TODOS">
-              Todos
-            </option>
-
-            <option value="SALON_PRESIDENTE">
-              Presidente
-            </option>
-
-            <option value="SALON_PIÑATA">
-              Piñata
-            </option>
-
-            <option value="PALAPA">
-              Palapa
-            </option>
+            <option value="TODOS">Todos</option>
+            <option value="SALON">Salón</option>
+            <option value="PALAPA">Palapa</option>
           </select>
         </div>
 
@@ -112,8 +100,7 @@ export default function CalendarioFiltros({
 
       <div className="mt-3 border-t border-gray-100 pt-3">
         <p className="text-xs text-gray-400">
-          Los filtros afectan las reservas
-          mostradas en el calendario.
+          Los filtros afectan las reservas mostradas en el calendario.
         </p>
       </div>
     </section>

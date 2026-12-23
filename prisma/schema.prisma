@@ -60,6 +60,8 @@ model User {
 
   role Role @default(SOCIO)
 
+  activo Boolean @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -125,22 +127,34 @@ model Evento {
   descripcion String?
 }
 
+
 model AlbumGaleria {
   id          String  @id @default(uuid())
   nombre      String
   descripcion String?
   portadaPath String?
 
+  // Control de visibilidad para socios
+  visibleSocios Boolean @default(true)
+
+  // Papelera: null significa que el álbum está activo
+  deletedAt DateTime?
+
+  // Fechas de seguimiento
   creadoPorId String
-  creadoPor   User   @relation("AlbumCreadoPor", fields: [creadoPorId], references: [id])
+  creadoPor   User @relation("AlbumCreadoPor", fields: [creadoPorId], references: [id])
 
   archivos ArchivoGaleria[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  modifiedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([createdAt])
+  @@index([deletedAt])
+  @@index([visibleSocios])
 }
+
 
 model ArchivoGaleria {
   id String @id @default(uuid())
